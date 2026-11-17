@@ -179,11 +179,13 @@
  * @pwpr: PWPR register offset
  * @sd_ch: SD_CH register offset
  * @eth_poc: ETH_POC register offset
+ * @qspi: QSPI register offset
  */
 struct rzg2l_register_offsets {
 	u16 pwpr;
 	u16 sd_ch;
 	u16 eth_poc;
+	u16 qspi;
 };
 
 /**
@@ -844,7 +846,7 @@ static int rzg2l_caps_to_pwr_reg(const struct rzg2l_register_offsets *regs, u32 
 	if (caps & PIN_CFG_IO_VMC_ETH1)
 		return ETH_POC(regs->eth_poc, 1);
 	if (caps & PIN_CFG_IO_VMC_QSPI)
-		return QSPI;
+		return regs->qspi;
 
 	return -EINVAL;
 }
@@ -2692,7 +2694,8 @@ static int __maybe_unused rzg2l_pinctrl_suspend_noirq(struct device *dev)
 		cache->eth_poc[i] = readb(pctrl->base + ETH_POC(regs->eth_poc, i));
 	}
 
-	cache->qspi = readb(pctrl->base + QSPI);
+	if (regs->qspi)
+		cache->qspi = readb(pctrl->base + regs->qspi);
 	cache->eth_mode = readb(pctrl->base + ETH_MODE);
 
 	if (!atomic_read(&pctrl->wakeup_path))
@@ -2718,7 +2721,8 @@ static int __maybe_unused rzg2l_pinctrl_resume_noirq(struct device *dev)
 			return ret;
 	}
 
-	writeb(cache->qspi, pctrl->base + QSPI);
+	if (regs->qspi)
+		writeb(cache->qspi, pctrl->base + regs->qspi);
 	writeb(cache->eth_mode, pctrl->base + ETH_MODE);
 	for (i = 0; i < 2; i++) {
 		writeb(cache->sd_ch[i], pctrl->base + SD_CH(regs->sd_ch, i));
@@ -2738,6 +2742,7 @@ static const struct rzg2l_hwcfg rzg2l_hwcfg = {
 		.pwpr = 0x3014,
 		.sd_ch = 0x3000,
 		.eth_poc = 0x300c,
+		.qspi = QSPI,
 	},
 	.iolh_groupa_ua = {
 		/* 3v3 power source */
