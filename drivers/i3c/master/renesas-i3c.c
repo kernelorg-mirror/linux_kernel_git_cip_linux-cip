@@ -755,19 +755,18 @@ static int renesas_i3c_send_ccc_cmd(struct i3c_master_controller *m,
 					   struct i3c_ccc_cmd *ccc)
 {
 	struct renesas_i3c *i3c = to_renesas_i3c(m);
-	struct renesas_i3c_xfer *xfer;
+	struct renesas_i3c_xfer *xfer __free(kfree) = renesas_i3c_alloc_xfer(i3c, 1);
 	struct renesas_i3c_cmd *cmd;
 	int ret, pos = 0;
+
+	if (!xfer)
+		return -ENOMEM;
 
 	if (ccc->id & I3C_CCC_DIRECT) {
 		pos = renesas_i3c_get_addr_pos(i3c, ccc->dests[0].addr);
 		if (pos < 0)
 			return pos;
 	}
-
-	xfer = renesas_i3c_alloc_xfer(i3c, 1);
-	if (!xfer)
-		return -ENOMEM;
 
 	renesas_i3c_bus_enable(m, true);
 
@@ -813,8 +812,6 @@ static int renesas_i3c_send_ccc_cmd(struct i3c_master_controller *m,
 	ret = xfer->ret;
 	if (ret)
 		ccc->err = I3C_ERROR_M2;
-
-	kfree(xfer);
 
 	return ret;
 }
