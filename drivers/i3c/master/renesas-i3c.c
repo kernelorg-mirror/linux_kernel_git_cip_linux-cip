@@ -670,6 +670,10 @@ static int renesas_i3c_daa(struct i3c_master_controller *m)
 	if (!xfer)
 		return -ENOMEM;
 
+	init_completion(&xfer->comp);
+	cmd = xfer->cmds;
+	cmd->rx_count = 0;
+
 	/* Enable I3C bus. */
 	renesas_i3c_bus_enable(m, true);
 
@@ -690,10 +694,6 @@ static int renesas_i3c_daa(struct i3c_master_controller *m)
 
 		renesas_writel(i3c->regs, DATBAS(pos), datbas_dvdyad_with_parity(ret));
 	}
-
-	init_completion(&xfer->comp);
-	cmd = xfer->cmds;
-	cmd->rx_count = 0;
 
 	ret = renesas_i3c_get_free_pos(i3c);
 	if (ret < 0)
@@ -786,12 +786,12 @@ static int renesas_i3c_send_ccc_cmd(struct i3c_master_controller *m,
 			return pos;
 	}
 
-	renesas_i3c_bus_enable(m, true);
-
 	init_completion(&xfer->comp);
 	cmd = xfer->cmds;
 	cmd->rnw = ccc->rnw;
 	cmd->cmd0 = 0;
+
+	renesas_i3c_bus_enable(m, true);
 
 	/* Calculate the command descriptor. */
 	switch (ccc->id) {
@@ -846,10 +846,10 @@ static int renesas_i3c_priv_xfers(struct i3c_dev_desc *dev, struct i3c_priv_xfer
 	if (!xfer)
 		return -ENOMEM;
 
+	init_completion(&xfer->comp);
+
 	/* Enable I3C bus. */
 	renesas_i3c_bus_enable(m, true);
-
-	init_completion(&xfer->comp);
 
 	for (i = 0; i < i3c_nxfers; i++) {
 		struct renesas_i3c_cmd *cmd = xfer->cmds;
@@ -971,11 +971,11 @@ static int renesas_i3c_i2c_xfers(struct i2c_dev_desc *dev,
 	if (!i2c_nxfers)
 		return 0;
 
-	renesas_i3c_bus_enable(m, false);
-
 	init_completion(&xfer->comp);
 	xfer->is_i2c_xfer = true;
 	cmd = xfer->cmds;
+
+	renesas_i3c_bus_enable(m, false);
 
 	if (!(renesas_readl(i3c->regs, BCST) & BCST_BFREF)) {
 		cmd->err = -EBUSY;
