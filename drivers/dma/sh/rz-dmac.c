@@ -268,6 +268,13 @@ static bool rz_dmac_chan_is_enabled(struct rz_dmac_chan *channel)
 	return !!(val & CHSTAT_EN);
 }
 
+static bool rz_dmac_chan_is_paused(struct rz_dmac_chan *channel)
+{
+	u32 val = rz_dmac_ch_readl(channel, CHSTAT, 1);
+
+	return !!(val & CHSTAT_SUS);
+}
+
 static void rz_dmac_enable_hw(struct rz_dmac_chan *channel)
 {
 	struct dma_chan *chan = &channel->vc.chan;
@@ -800,7 +807,7 @@ static enum dma_status rz_dmac_tx_status(struct dma_chan *chan,
 	struct rz_dmac_chan *channel = to_rz_dmac_chan(chan);
 	enum dma_status status;
 	unsigned long flags;
-	u32 residue, val;
+	u32 residue;
 
 	status = dma_cookie_status(chan, cookie, txstate);
 	if (status == DMA_COMPLETE || !txstate)
@@ -809,8 +816,7 @@ static enum dma_status rz_dmac_tx_status(struct dma_chan *chan,
 	spin_lock_irqsave(&channel->vc.lock, flags);
 	residue = rz_dmac_chan_get_residue(channel, cookie);
 
-	val = rz_dmac_ch_readl(channel, CHSTAT, 1);
-	if (val & CHSTAT_SUS)
+	if (rz_dmac_chan_is_paused(channel))
 		status = DMA_PAUSED;
 	spin_unlock_irqrestore(&channel->vc.lock, flags);
 
