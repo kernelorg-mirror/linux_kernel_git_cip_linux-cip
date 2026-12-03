@@ -1262,6 +1262,13 @@ int begin_new_exec(struct linux_binprm * bprm)
 	bprm->point_of_no_return = true;
 
 	/*
+	 * Cancel any io_uring activity across execve. This runs task work
+	 * that may still create an io-wq worker, so do it while de_thread()
+	 * can still zap it.
+	 */
+	io_uring_task_cancel();
+
+	/*
 	 * Make this the only thread in the thread group.
 	 */
 	retval = de_thread(me);
@@ -1269,9 +1276,19 @@ int begin_new_exec(struct linux_binprm * bprm)
 		goto out;
 
 	/*
-	 * Cancel any io_uring activity across execve
+	 * This must be done here to ensure that POSIX CPU timers which were
+	 * armed on the current task are dequeued from me::posix_cputimers.
+	 * Otherwise in case of a TID switch the deletion of the related POSIX
+	 * timer would not remove an enqueued timer because the TID lookup
+	 * of the old TID fails.
 	 */
-	io_uring_task_cancel();
+#ifdef CONFIG_POSIX_TIMERS
+	spin_lock_irq(&me->sighand->siglock);
+	posix_cpu_timers_exit(me);
+	spin_unlock_irq(&me->sighand->siglock);
+	exit_itimers(me);
+	flush_itimer_signals();
+#endif
 
 	/* Ensure the files table is not shared. */
 	retval = unshare_files();
@@ -1315,14 +1332,6 @@ int begin_new_exec(struct linux_binprm * bprm)
 		goto out;
 
 	bprm->mm = NULL;
-
-#ifdef CONFIG_POSIX_TIMERS
-	spin_lock_irq(&me->sighand->siglock);
-	posix_cpu_timers_exit(me);
-	spin_unlock_irq(&me->sighand->siglock);
-	exit_itimers(me);
-	flush_itimer_signals();
-#endif
 
 	/*
 	 * Make the signal table private.
