@@ -3201,18 +3201,24 @@ static int __maybe_unused ravb_resume(struct device *dev)
 		return 0;
 
 	/* If WoL is enabled restore the interface. */
+	rtnl_lock();
 	if (priv->wol_enabled) {
 		ret = ravb_wol_restore(ndev);
-		if (ret)
+		if (ret) {
+			rtnl_unlock();
 			return ret;
+		}
 	} else {
 		ret = pm_runtime_force_resume(dev);
-		if (ret)
+		if (ret) {
+			rtnl_unlock();
 			return ret;
+		}
 	}
 
 	/* Reopening the interface will restore the device to the working state. */
 	ret = ravb_open(ndev);
+	rtnl_unlock();
 	if (ret < 0)
 		goto out_rpm_put;
 
